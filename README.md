@@ -3,6 +3,7 @@
 ### A household finance tool built with AI-assisted development
 
 [**Live demo:** `[https://forestbills.netlify.app/]`  ](https://forestbills.netlify.app/)
+
 **Built with:** HTML · CSS · JavaScript · PapaParse · Claude (Anthropic)  
 **Timeline:** Iterative, over a single session  
 **Role:** Product Manager / sole builder
