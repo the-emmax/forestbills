@@ -2,8 +2,7 @@
 # Bill Split Dashboard
 ### A household finance tool built with AI-assisted development
 
-[**Live demo:** `[https://forestbills.netlify.app/]`  ](https://forestbills.netlify.app/)
-
+[**Live demo:** `[https://forestbills.netlify.app/]`  ](https://forestbills.netlify.app/) <br>
 **Built with:** HTML · CSS · JavaScript · PapaParse · Claude (Anthropic)  
 **Timeline:** Iterative, over a single session  
 **Role:** Product Manager / sole builder
