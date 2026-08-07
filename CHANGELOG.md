@@ -4,6 +4,19 @@ All notable changes to forestbills are documented here.
 
 ---
 
+## [v2.2] — 2026-08-07
+
+### Added
+- Share image button — generates a retina PNG summary of the month and opens the native iOS/Mac share sheet. Includes both person cards, balance status, and top 10 merchants. Replaces the previous share URL approach.
+- "Image ready!" success toast on generation completion
+- "Generating image…" in-progress toast while html2canvas renders
+
+### Changed
+- Share button relabelled from "Share month" to "Share image" with camera icon
+- Share mechanism changed from base64 URL encoding to image generation (html2canvas)
+
+---
+
 ## [v2.1] — 2026-08-07
 
 ### Added
