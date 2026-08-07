@@ -6,6 +6,7 @@
 <title>forestbills — Bill Split Dashboard</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.30.0/dist/tabler-icons.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
@@ -784,6 +785,7 @@ function renderApp(){
   </div>
   <div style="display:flex;align-items:center;gap:8px">
     <button class="export-btn" onclick="exportPDF('${mo}')"><i class="ti ti-download" style="font-size:14px"></i> Export PDF</button>
+    <button class="export-btn" onclick="shareMonth('${mo}')"><i class="ti ti-camera" style="font-size:14px"></i> Share image</button>
     <button class="change-btn" onclick="transactions=[];cmap={};bgmap={};cidx=0;renderApp()">Change file</button>
   </div>
 </div>
@@ -945,7 +947,218 @@ function go(file,fromOnboarding=false){
   }});
 }
 
-// ── Toast system ─────────────────────────────────────────────────
+// ── Share / snapshot system ──────────────────────────────────────
+function shareMonth(mo){
+  const s=calcMonth(mo);
+  const byMerchant=Object.entries(s.debits.reduce((a,t)=>{a[t.merchant]=(a[t.merchant]||0)+t.amount;return a;},{})).sort((a,b)=>b[1]-a[1]);
+  const eOk=s.p1Net<=0.01,mOk=s.p2Net<=0.01;
+  let balText,balBg,balCol;
+  if(eOk&&mOk){balText='✓ All settled';balBg='#eaf3de';balCol='#3b6d11';}
+  else if(!eOk&&!mOk){balText=p1()+' owes '+fmt(s.p1Net)+' · '+p2()+' owes '+fmt(s.p2Net);balBg='#faeeda';balCol='#633806';}
+  else if(!eOk){balText=p1()+' still owes '+fmt(s.p1Net);balBg='#faeeda';balCol='#633806';}
+  else{balText=p2()+' still owes '+fmt(s.p2Net);balBg='#faeeda';balCol='#633806';}
+
+  // Build an off-screen card to capture as image
+  const card=document.createElement('div');
+  card.style.cssText='position:fixed;left:-9999px;top:0;width:560px;background:#f5f5f0;padding:24px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#1a1a1a;font-size:14px;border-radius:0';
+
+  const mp=100-p1Pct(mo);
+  card.innerHTML=`
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
+      <div>
+        <div style="font-size:18px;font-weight:700;margin-bottom:2px">🌿 forestbills</div>
+        <div style="font-size:13px;color:#666">${p1()} & ${p2()} · ${fmtMonth(mo)}</div>
+      </div>
+      <div style="font-size:11px;color:#185fa5;background:#e6f1fb;padding:4px 10px;border-radius:20px;font-weight:600">${p1Pct(mo)}% / ${mp}% split</div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
+      <div style="background:#fff;border-radius:10px;padding:14px;border:1px solid #e8e8e4">
+        <div style="font-size:11px;color:#185fa5;font-weight:700;margin-bottom:8px">👤 ${p1()}</div>
+        <div style="font-size:11px;color:#777;margin-bottom:2px">Share of spend</div>
+        <div style="font-size:20px;font-weight:700;margin-bottom:8px">${fmt(s.p1Owed)}</div>
+        ${s.p1HasPaid?`<div style="font-size:12px;color:#777">Transferred <span style="color:#3b6d11;font-weight:600">− ${fmt(s.p1C)}</span></div>
+        <div style="margin-top:6px;font-size:13px;font-weight:700;color:${s.p1Net<=0.01?'#3b6d11':'#a32d2d'}">${s.p1Net<=0.01?'✓ Settled':fmt(s.p1Net)+' still owes'}</div>`
+        :`<div style="font-size:12px;color:#999">No transfer this month</div>`}
+      </div>
+      <div style="background:#fff;border-radius:10px;padding:14px;border:1px solid #e8e8e4">
+        <div style="font-size:11px;color:#d85a30;font-weight:700;margin-bottom:8px">👤 ${p2()}</div>
+        <div style="font-size:11px;color:#777;margin-bottom:2px">Share of spend</div>
+        <div style="font-size:20px;font-weight:700;margin-bottom:8px">${fmt(s.p2Owed)}</div>
+        ${s.p2HasPaid?`<div style="font-size:12px;color:#777">Transferred <span style="color:#3b6d11;font-weight:600">− ${fmt(s.p2C)}</span></div>
+        <div style="margin-top:6px;font-size:13px;font-weight:700;color:${s.p2Net<=0.01?'#3b6d11':'#a32d2d'}">${s.p2Net<=0.01?'✓ Settled':fmt(s.p2Net)+' still owes'}</div>`
+        :`<div style="font-size:12px;color:#999">No transfer this month</div>`}
+      </div>
+    </div>
+
+    <div style="background:${balBg};color:${balCol};border-radius:8px;padding:11px 14px;font-weight:600;margin-bottom:12px;font-size:13px">${balText}</div>
+
+    <div style="background:#fff;border-radius:10px;padding:14px;border:1px solid #e8e8e4">
+      <div style="font-size:12px;font-weight:700;margin-bottom:10px;color:#333">Spend by merchant</div>
+      ${byMerchant.slice(0,10).map(([name,amt])=>`
+      <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #f0f0ea;font-size:12px">
+        <span style="color:#555">${name}</span><span style="color:#a32d2d;font-weight:600">${fmt(amt)}</span>
+      </div>`).join('')}
+    </div>
+
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#aaa">Generated by forestbills · ${new Date().toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})}</div>`;
+
+  document.body.appendChild(card);
+  toast('Generating image…','blue',null,null,3000);
+
+  html2canvas(card,{
+    backgroundColor:'#f5f5f0',
+    scale:2,  // retina
+    useCORS:true,
+    logging:false
+  }).then(function(canvas){
+    document.body.removeChild(card);
+    canvas.toBlob(function(blob){
+      toast('Image ready!','green',null,null,3000);
+      // Try native share sheet first (mobile)
+      if(navigator.share&&navigator.canShare&&navigator.canShare({files:[new File([blob],'forestbills-'+mo+'.png',{type:'image/png'})]})){
+        navigator.share({
+          files:[new File([blob],'forestbills-'+mo+'.png',{type:'image/png'})]
+        }).catch(function(){});
+      } else {
+        // Desktop: copy to clipboard if supported, else download
+        if(navigator.clipboard&&window.ClipboardItem){
+          navigator.clipboard.write([new ClipboardItem({'image/png':blob})]).then(function(){
+            toast('Image copied to clipboard — paste into iMessage!','green',null,null,5000);
+          }).catch(function(){downloadImage(canvas,mo);});
+        } else {
+          downloadImage(canvas,mo);
+        }
+      }
+    },'image/png');
+  }).catch(function(err){
+    if(card.parentNode)document.body.removeChild(card);
+    toast('Could not generate image. Try Export PDF instead.','amber');
+    console.error(err);
+  });
+}
+
+function downloadImage(canvas,mo){
+  const a=document.createElement('a');
+  a.download='forestbills-'+mo+'.png';
+  a.href=canvas.toDataURL('image/png');
+  a.click();
+  toast('Image saved — attach it to your message!','green',null,null,5000);
+}
+
+function fallbackCopy(url){
+  const ta=document.createElement('textarea');
+  ta.value=url;ta.style.position='fixed';ta.style.opacity='0';
+  document.body.appendChild(ta);ta.focus();ta.select();
+  try{document.execCommand('copy');toast('Link copied!','green');}
+  catch(e){prompt('Copy this link:',url);}
+  document.body.removeChild(ta);
+}
+
+// On load: check if we're in share/read-only mode
+function checkShareMode(){
+  const params=new URLSearchParams(window.location.search);
+  const b64=params.get('share');
+  if(!b64)return false;
+  try{
+    const json=decodeURIComponent(escape(atob(b64)));
+    const snap=JSON.parse(json);
+    renderReadOnly(snap);
+    return true;
+  }catch(e){
+    console.error('Invalid share link',e);
+    return false;
+  }
+}
+
+function renderReadOnly(snap){
+  // Replace entire page with a clean read-only snapshot view
+  document.body.innerHTML='';
+  const wrap=document.createElement('div');
+  wrap.style.cssText='font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:700px;margin:0 auto;padding:24px 16px;background:#f5f5f0;min-height:100vh;color:#1a1a1a';
+
+  const mp=100-snap.ep;
+  const eOk=snap.p1n<=0.01,mOk=snap.p2n<=0.01;
+  let balBg,balColor,balText;
+  if(eOk&&mOk){balBg='#eaf3de';balColor='#3b6d11';balText='✓ All settled';}
+  else if(!eOk&&!mOk){balBg='#faeeda';balColor='#633806';balText=snap.p1+' owes $'+Math.abs(snap.p1n).toFixed(2)+' · '+snap.p2+' owes $'+Math.abs(snap.p2n).toFixed(2);}
+  else if(!eOk){balBg='#faeeda';balColor='#633806';balText=snap.p1+' still owes $'+Math.abs(snap.p1n).toFixed(2);}
+  else{balBg='#faeeda';balColor='#633806';balText=snap.p2+' still owes $'+Math.abs(snap.p2n).toFixed(2);}
+
+  function fmtA(n){return'$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
+  function fmtMo(m){const[y,mo]=m.split('-');const N=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];return(N[parseInt(mo)-1]||mo)+' '+y;}
+
+  wrap.innerHTML=`
+    <div style="margin-bottom:20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <div>
+        <div style="font-size:20px;font-weight:700">🌿 forestbills</div>
+        <div style="font-size:13px;color:#666">${snap.p1} & ${snap.p2} · ${fmtMo(snap.mo)} snapshot</div>
+      </div>
+      <div style="font-size:11px;background:#e6f1fb;color:#185fa5;padding:4px 10px;border-radius:20px;font-weight:600">Read-only · ${new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</div>
+    </div>
+
+    <div style="background:#fff;border:1px solid #e8e8e4;border-radius:12px;padding:16px;margin-bottom:14px">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
+        <div style="background:#f8f8f5;border-radius:8px;padding:14px">
+          <div style="font-size:12px;color:#185fa5;font-weight:600;margin-bottom:8px">👤 ${snap.p1}</div>
+          <div style="font-size:12px;color:#777;margin-bottom:2px">Share of spend</div>
+          <div style="font-size:22px;font-weight:600">${fmtA(snap.p1o)}</div>
+          ${snap.p1p?`<div style="margin-top:8px;font-size:13px;color:#777">Transferred: <span style="color:#3b6d11;font-weight:500">− ${fmtA(snap.p1c)}</span></div>
+          <div style="border-top:1px solid #e8e8e4;margin-top:8px;padding-top:8px;font-size:14px;font-weight:600;color:${snap.p1n<=0.01?'#3b6d11':'#a32d2d'}">${snap.p1n<=0.01?'✓ Settled':fmtA(snap.p1n)+' still owes'}</div>`
+          :`<div style="margin-top:8px;font-size:12px;color:#999">No transfer this month</div>`}
+        </div>
+        <div style="background:#f8f8f5;border-radius:8px;padding:14px">
+          <div style="font-size:12px;color:#d85a30;font-weight:600;margin-bottom:8px">👤 ${snap.p2}</div>
+          <div style="font-size:12px;color:#777;margin-bottom:2px">Share of spend</div>
+          <div style="font-size:22px;font-weight:600">${fmtA(snap.p2o)}</div>
+          ${snap.p2p?`<div style="margin-top:8px;font-size:13px;color:#777">Transferred: <span style="color:#3b6d11;font-weight:500">− ${fmtA(snap.p2c)}</span></div>
+          <div style="border-top:1px solid #e8e8e4;margin-top:8px;padding-top:8px;font-size:14px;font-weight:600;color:${snap.p2n<=0.01?'#3b6d11':'#a32d2d'}">${snap.p2n<=0.01?'✓ Settled':fmtA(snap.p2n)+' still owes'}</div>`
+          :`<div style="margin-top:8px;font-size:12px;color:#999">No transfer this month</div>`}
+        </div>
+      </div>
+      <div style="background:${balBg};color:${balColor};border-radius:8px;padding:12px 16px;font-weight:500">${balText}</div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px">
+      <div style="background:#fff;border:1px solid #e8e8e4;border-radius:12px;padding:16px">
+        <div style="font-size:14px;font-weight:600;margin-bottom:10px">By merchant</div>
+        ${snap.bm.map(entry=>{
+          const isV2=Array.isArray(entry)&&typeof entry[0]==='number'&&snap.mi;
+          const name=isV2?snap.mi[entry[0]]:entry[0];
+          const amt=isV2?entry[1]:entry[1];
+          return`<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #f0f0ea;font-size:13px"><span style="color:#555">${name}</span><span style="color:#a32d2d;font-weight:500">${fmtA(amt)}</span></div>`;
+        }).join('')}
+      </div>
+      <div style="background:#fff;border:1px solid #e8e8e4;border-radius:12px;padding:16px;max-height:400px;overflow-y:auto">
+        <div style="font-size:14px;font-weight:600;margin-bottom:10px">All transactions</div>
+        ${snap.tx.map(t=>{
+          // v2: t=[mIdx, amtCents, day, packed]  v1: t={d,m,a,tp,ow}
+          const isV2=Array.isArray(t);
+          const merchant=isV2?(snap.mi?snap.mi[t[0]]:''):t.m;
+          const amt=isV2?t[1]/100:t.a;
+          const day=isV2?t[2]:parseInt((t.d.match(/(\d{2})\/(\d{2})/)||[])[2]||0);
+          const packed=isV2?t[3]:((t.tp==='debit'?0:1)<<2)|(t.ow==='p1'?1:t.ow==='p2'?2:0);
+          const tp=(packed>>2)&1; const ow=packed&3;
+          const label=ow===1?snap.p1+' transfer':ow===2?snap.p2+' transfer':merchant;
+          const col=tp===0?'#a32d2d':'#3b6d11';
+          const dateStr=snap.mo.replace('-','/')+'/'+String(day).padStart(2,'0');
+          return`<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #f0f0ea;font-size:13px;gap:8px">
+            <div><div style="font-weight:500">${label}</div><div style="font-size:11px;color:#999">${dateStr}</div></div>
+            <span style="color:${col};font-weight:500;white-space:nowrap">${tp===0?'−':'+'}${fmtA(amt)}</span>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>
+
+    <div style="text-align:center;font-size:12px;color:#999;margin-top:20px">
+      Generated by <a href="${window.location.href.split('?')[0]}" style="color:#185fa5">forestbills</a> · Split ${snap.ep}% ${snap.p1} / ${mp}% ${snap.p2}
+    </div>`;
+
+  document.body.style.background='#f5f5f0';
+  document.body.appendChild(wrap);
+}
+
+// ── Toast system ───────────────────────────────────────────────
 let toastId=0;
 function toast(msg,type,actionLabel,actionFn,duration){
   duration=duration||4000;
@@ -1059,7 +1272,7 @@ function saveSplitEdit(mo){commitSplitEdit(mo,'p1');}
 // Expose globals
 
 
-window.go=go;window.goMonth=goMonth;window.openSplitEdit=openSplitEdit;window.closeSplitEdit=closeSplitEdit;window.saveSplitEdit=saveSplitEdit;window.commitSplitEdit=commitSplitEdit;window.showInlinePicker=showInlinePicker;window.hideInlinePicker=hideInlinePicker;window.confirmInlinePicker=confirmInlinePicker;window.dismissToast=dismissToast;window.goToMonth=goToMonth;window.resetSplit=resetSplit;window.assignTransfer=assignTransfer;
+window.go=go;window.shareMonth=shareMonth;window.downloadImage=downloadImage;window.checkShareMode=checkShareMode;window.goMonth=goMonth;window.openSplitEdit=openSplitEdit;window.closeSplitEdit=closeSplitEdit;window.saveSplitEdit=saveSplitEdit;window.commitSplitEdit=commitSplitEdit;window.showInlinePicker=showInlinePicker;window.hideInlinePicker=hideInlinePicker;window.confirmInlinePicker=confirmInlinePicker;window.dismissToast=dismissToast;window.goToMonth=goToMonth;window.resetSplit=resetSplit;window.assignTransfer=assignTransfer;
 window.undoTransfer=undoTransfer;window.showMonthPicker=showMonthPicker;window.confirmPicker=confirmPicker;
 window.toggleSettings=toggleSettings;window.closeSettings=closeSettings;window.saveSettingsPanel=saveSettingsPanel;
 window.clearAllData=clearAllData;window.showOnboarding=showOnboarding;window.deletePattern=deletePattern;
@@ -1069,10 +1282,13 @@ window.exportPDF=exportPDF;window.labelTransfer=labelTransfer;
 loadAll();
 updateHeaderSub();
 
-if(!localStorage.getItem(SK.onboarded)||!config.p1name||!config.p2name){
-  showOnboarding();
-}else{
-  renderApp();
+// Check for share link first — if present, render read-only and stop
+if(!checkShareMode()){
+  if(!localStorage.getItem(SK.onboarded)||!config.p1name||!config.p2name){
+    showOnboarding();
+  }else{
+    renderApp();
+  }
 }
 </script>
 </body>
