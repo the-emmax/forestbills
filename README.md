@@ -1,9 +1,9 @@
 # forestbills — Bill Split Dashboard
 ### A household finance tool built with AI-assisted development
 
-**Live demo:** [forestbills.netlify.app](https://forestbills.netlify.app/)
-**Current version:** v2.1
-**Built with:** HTML · CSS · JavaScript · PapaParse · jsPDF · Claude (Anthropic)
+**Live demo:** [forestbills.netlify.app](https://forestbills.netlify.app/) <br>
+**Current version:** v2.2 <br>
+**Built with:** HTML · CSS · JavaScript · PapaParse · jsPDF · Claude (Anthropic) <br>
 **Role:** Product Manager / sole builder
 
 ---
@@ -61,6 +61,7 @@ I drove every product decision while Claude handled implementation. Key decision
 
 | Version | Date | Description |
 |---------|------|-------------|
+| v2.2 | Aug 7, 2026 | Share as image — native share sheet with PNG month summary |
 | v2.1 | Aug 7, 2026 | Pattern learning, multi-bank support, PDF export, toasts, inline reassignment, click-to-edit splits |
 | v1.0 | Aug 6, 2026 | Initial release — Chase CSV, month navigation, transfer flagging, per-month splits, localStorage |
 
